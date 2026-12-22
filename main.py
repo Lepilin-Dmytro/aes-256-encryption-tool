@@ -1,11 +1,34 @@
 import logging
-import getpass
+import subprocess
+import sys
 from pathlib import Path
+from getpass import getpass
 
-from aes_module import encrypt_file, decrypt_file
+from aes_module import encrypt_file as aes_encrypt
+from aes_module import decrypt_file as aes_decrypt
+
+from rsa_module import (
+    generate_keys as rsa_generate,
+    encrypt_text as rsa_encrypt,
+    decrypt_text as rsa_decrypt,
+    sign_data as rsa_sign,
+    verify_signature as rsa_verify
+)
+
+from hybrid_module import (
+    encrypt_file as hybrid_encrypt,
+    decrypt_file as hybrid_decrypt
+)
+
+from ecc_module import (
+    generate_keys as ecc_generate,
+    encrypt_text as ecc_encrypt,
+    decrypt_text as ecc_decrypt,
+    sign_data as ecc_sign,
+    verify_signature as ecc_verify
+)
 
 
-# Настройка журнала событий
 Path("logs").mkdir(exist_ok=True)
 
 logging.basicConfig(
@@ -15,124 +38,268 @@ logging.basicConfig(
     encoding="utf-8"
 )
 
-logger = logging.getLogger("AES_LAB")
+logger = logging.getLogger("CRYPTO_LAB")
 
 
-def encrypt_operation():
-    print("\n--- Шифрование файла ---")
+def aes_encrypt_operation(mode):
+    source = input("Исходный файл: ").strip()
+    destination = input("Зашифрованный файл: ").strip()
+    password = getpass("Пароль AES: ")
 
-    source = input("Путь к исходному файлу: ").strip()
-    destination = input("Путь для зашифрованного файла: ").strip()
+    aes_encrypt(source, destination, password, mode)
 
-    mode = input("Режим AES (GCM/CBC): ").strip().upper()
+    print(f"Успешно: AES-{mode}")
+    logger.info("AES-%s encryption: %s", mode, Path(source).name)
 
-    if mode not in ("GCM", "CBC"):
-        print("Ошибка: выберите GCM или CBC.")
-        return
 
-    password = getpass.getpass("Введите пароль: ")
+def aes_decrypt_operation():
+    source = input("Зашифрованный файл: ").strip()
+    destination = input("Восстановленный файл: ").strip()
+    password = getpass("Пароль AES: ")
 
-    try:
-        encrypt_file(source, destination, password, mode)
+    mode = aes_decrypt(source, destination, password)
 
-        print(f"\nФайл успешно зашифрован: {destination}")
-        print(f"Использованный режим: AES-{mode}")
+    print(f"Расшифрование успешно: AES-{mode}")
+    logger.info("AES-%s decryption: %s", mode, Path(source).name)
 
-        logger.info(
-            "Успешное шифрование | режим=%s | файл=%s",
-            mode,
-            Path(source).name
+
+def rsa_keys_operation():
+    password = getpass("Пароль закрытого ключа: ")
+    size = input("Размер RSA (2048/3072/4096) [3072]: ").strip()
+    size = int(size) if size else 3072
+
+    rsa_generate(password, size)
+    print(f"RSA-{size}: ключи созданы.")
+
+
+def rsa_text_operation():
+    print("1. Зашифровать текст")
+    print("2. Расшифровать текст")
+    choice = input("Выбор: ").strip()
+
+    if choice == "1":
+        message = input("Текст: ")
+        destination = input("Файл для сохранения ciphertext: ").strip()
+
+        encrypted = rsa_encrypt(message)
+        Path(destination).write_bytes(encrypted)
+
+        print("RSA-OAEP: шифрование успешно.")
+
+    elif choice == "2":
+        source = input("Файл ciphertext: ").strip()
+        destination = input("Файл для открытого текста: ").strip()
+        password = getpass("Пароль закрытого RSA-ключа: ")
+
+        decrypted = rsa_decrypt(
+            Path(source).read_bytes(),
+            password
         )
 
-    except Exception as error:
-        print(f"\nОшибка шифрования: {error}")
+        Path(destination).write_text(decrypted, encoding="utf-8")
+        print("RSA-OAEP: расшифрование успешно.")
 
-        logger.error(
-            "Ошибка шифрования | файл=%s | тип=%s",
-            Path(source).name,
-            type(error).__name__
+    else:
+        print("Неверный выбор.")
+
+
+def rsa_signature_operation():
+    print("1. Создать подпись")
+    print("2. Проверить подпись")
+    choice = input("Выбор: ").strip()
+
+    if choice == "1":
+        source = input("Файл для подписания: ").strip()
+        destination = input("Файл подписи: ").strip()
+        password = getpass("Пароль закрытого RSA-ключа: ")
+
+        signature = rsa_sign(Path(source).read_bytes(), password)
+        Path(destination).write_bytes(signature)
+
+        print("RSA-PSS: подпись создана.")
+
+    elif choice == "2":
+        source = input("Исходный файл: ").strip()
+        signature_file = input("Файл подписи: ").strip()
+
+        valid = rsa_verify(
+            Path(source).read_bytes(),
+            Path(signature_file).read_bytes()
         )
 
+        print("Подпись действительна." if valid else "Подпись недействительна.")
 
-def decrypt_operation():
-    print("\n--- Расшифрование файла ---")
 
-    source = input("Путь к зашифрованному файлу: ").strip()
-    destination = input("Путь для восстановленного файла: ").strip()
+def hybrid_operation():
+    print("1. Зашифровать файл")
+    print("2. Расшифровать файл")
+    choice = input("Выбор: ").strip()
 
-    password = getpass.getpass("Введите пароль: ")
+    if choice == "1":
+        source = input("Исходный файл: ").strip()
+        destination = input("Зашифрованный файл: ").strip()
 
-    try:
-        mode = decrypt_file(source, destination, password)
+        hybrid_encrypt(source, destination)
+        print("Гибридное шифрование AES + RSA успешно.")
 
-        print(f"\nФайл успешно расшифрован: {destination}")
-        print(f"Определённый режим: AES-{mode}")
-        print("Проверка целостности пройдена.")
+    elif choice == "2":
+        source = input("Зашифрованный файл: ").strip()
+        destination = input("Восстановленный файл: ").strip()
+        password = getpass("Пароль закрытого RSA-ключа: ")
 
-        logger.info(
-            "Успешное расшифрование | режим=%s | файл=%s",
-            mode,
-            Path(source).name
+        hybrid_decrypt(source, destination, password)
+        print("Гибридное расшифрование успешно.")
+
+
+def ecc_encryption_operation():
+    print("1. Зашифровать текст")
+    print("2. Расшифровать текст")
+    choice = input("Выбор: ").strip()
+
+    if choice == "1":
+        message = input("Текст: ")
+        curve = input("Кривая (P-256/P-384/P-521) [P-256]: ").strip()
+        curve = curve or "P-256"
+
+        destination = input("Файл для ciphertext: ").strip()
+
+        encrypted = ecc_encrypt(message, curve)
+        Path(destination).write_bytes(encrypted)
+
+        print(f"ECDH + AES-256-GCM: успешно, {curve}.")
+
+    elif choice == "2":
+        source = input("Файл ciphertext: ").strip()
+        destination = input("Файл для открытого текста: ").strip()
+        password = getpass("Пароль закрытого ECC-ключа: ")
+
+        decrypted = ecc_decrypt(
+            Path(source).read_bytes(),
+            password
         )
 
-    except Exception as error:
-        print(f"\nОшибка расшифрования или проверки целостности: {error}")
+        Path(destination).write_text(decrypted, encoding="utf-8")
+        print("ECC: расшифрование успешно.")
 
-        logger.warning(
-            "Неудачное расшифрование | файл=%s | тип=%s",
-            Path(source).name,
-            type(error).__name__
+
+def ecc_signature_operation():
+    print("1. Создать подпись")
+    print("2. Проверить подпись")
+    choice = input("Выбор: ").strip()
+
+    curve = input("Кривая (P-256/P-384/P-521) [P-256]: ").strip()
+    curve = curve or "P-256"
+
+    if choice == "1":
+        source = input("Файл для подписания: ").strip()
+        destination = input("Файл подписи: ").strip()
+        password = getpass("Пароль закрытого ECC-ключа: ")
+
+        signature = ecc_sign(
+            Path(source).read_bytes(),
+            password,
+            curve
         )
+
+        Path(destination).write_bytes(signature)
+        print("ECDSA: подпись создана.")
+
+    elif choice == "2":
+        source = input("Исходный файл: ").strip()
+        signature_file = input("Файл подписи: ").strip()
+
+        valid = ecc_verify(
+            Path(source).read_bytes(),
+            Path(signature_file).read_bytes(),
+            curve
+        )
+
+        print("Подпись действительна." if valid else "Подпись недействительна.")
+
+
+def ecc_keys_operation():
+    password = getpass("Пароль закрытого ECC-ключа: ")
+    curve = input("Кривая (P-256/P-384/P-521) [P-256]: ").strip()
+    curve = curve or "P-256"
+
+    ecc_generate(password, curve)
+    print(f"ECC: ключи {curve} созданы.")
 
 
 def show_logs():
-    print("\n--- Последние события журнала ---")
+    path = Path("logs/aes_activity.log")
 
-    log_file = Path("logs/aes_activity.log")
+    print("\n--- ЖУРНАЛ СОБЫТИЙ ---")
 
-    if not log_file.exists():
-        print("Журнал пока пуст.")
+    if not path.exists():
+        print("Журнал пуст.")
         return
 
-    lines = log_file.read_text(encoding="utf-8").splitlines()
+    lines = path.read_text(encoding="utf-8").splitlines()
 
-    if not lines:
-        print("Журнал пока пуст.")
-        return
-
-    for line in lines[-15:]:
+    for line in lines[-20:]:
         print(line)
 
 
+def run_benchmark():
+    subprocess.run([sys.executable, "benchmark.py"], check=False)
+
+
 def main():
-    print("=" * 45)
-    print(" AES-256 ENCRYPTION APPLICATION")
-    print("=" * 45)
-
     while True:
-        print("\nВыберите действие:")
-        print("1. Зашифровать файл")
-        print("2. Расшифровать файл")
-        print("3. Просмотреть журнал событий")
-        print("4. Выход")
+        print("\n" + "=" * 50)
+        print("       CRYPTOGRAPHIC SECURITY APPLICATION")
+        print("=" * 50)
+        print("1.  AES-256-GCM: шифрование файла")
+        print("2.  AES-256-CBC + HMAC: шифрование файла")
+        print("3.  AES: расшифрование файла")
+        print("4.  RSA: генерация ключей")
+        print("5.  RSA-OAEP: шифрование / расшифрование текста")
+        print("6.  RSA-PSS: цифровая подпись")
+        print("7.  Гибридное шифрование AES + RSA")
+        print("8.  ECC: генерация ключей")
+        print("9.  ECC: ECDH + AES-256-GCM")
+        print("10. ECDSA: цифровая подпись")
+        print("11. Просмотр журнала событий")
+        print("12. Бенчмарк производительности")
+        print("0.  Выход")
 
-        choice = input("\nВаш выбор: ").strip()
+        choice = input("\nВыберите действие: ").strip()
 
-        if choice == "1":
-            encrypt_operation()
+        try:
+            if choice == "1":
+                aes_encrypt_operation("GCM")
+            elif choice == "2":
+                aes_encrypt_operation("CBC")
+            elif choice == "3":
+                aes_decrypt_operation()
+            elif choice == "4":
+                rsa_keys_operation()
+            elif choice == "5":
+                rsa_text_operation()
+            elif choice == "6":
+                rsa_signature_operation()
+            elif choice == "7":
+                hybrid_operation()
+            elif choice == "8":
+                ecc_keys_operation()
+            elif choice == "9":
+                ecc_encryption_operation()
+            elif choice == "10":
+                ecc_signature_operation()
+            elif choice == "11":
+                show_logs()
+            elif choice == "12":
+                run_benchmark()
+            elif choice == "0":
+                print("Завершение работы.")
+                break
+            else:
+                print("Неверный пункт меню.")
 
-        elif choice == "2":
-            decrypt_operation()
-
-        elif choice == "3":
-            show_logs()
-
-        elif choice == "4":
-            print("Завершение работы.")
-            break
-
-        else:
-            print("Неверный выбор. Попробуйте ещё раз.")
+        except Exception as error:
+            print(f"Операция не выполнена: {type(error).__name__}")
+            logger.exception("Operation failed: %s", type(error).__name__)
 
 
 if __name__ == "__main__":

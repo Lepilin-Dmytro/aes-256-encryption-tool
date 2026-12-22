@@ -1,11 +1,25 @@
 import os
-import time
 import csv
+import time
 import tracemalloc
 from pathlib import Path
-from aes_module import encrypt_file, decrypt_file
+from getpass import getpass
 
-PASSWORD = "Benchmark_Test_2026!"
+from aes_module import encrypt_file as aes_encrypt
+from aes_module import decrypt_file as aes_decrypt
+
+from rsa_module import (
+    encrypt_text,
+    decrypt_text,
+    sign_data,
+    verify_signature
+)
+
+from hybrid_module import (
+    encrypt_file as hybrid_encrypt,
+    decrypt_file as hybrid_decrypt
+)
+
 
 SIZES = {
     "1 KB": 1024,
@@ -13,89 +27,174 @@ SIZES = {
     "10 MB": 10 * 1024 * 1024
 }
 
-MODES = ["GCM", "CBC"]
+REPEATS = 3
 
 Path("outputs").mkdir(exist_ok=True)
 Path("data").mkdir(exist_ok=True)
 
 results = []
 
-print("\nAES-256 PERFORMANCE TEST")
-print("=" * 65)
+
+def measure(operation):
+    times = []
+    memory_values = []
+
+    for _ in range(REPEATS):
+        tracemalloc.start()
+        start = time.perf_counter()
+
+        operation()
+
+        elapsed = time.perf_counter() - start
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+
+        times.append(elapsed)
+        memory_values.append(peak / 1024 / 1024)
+
+    return (
+        sum(times) / len(times),
+        sum(memory_values) / len(memory_values)
+    )
+
+
+def add_result(algorithm, operation, size, elapsed, memory):
+    results.append([
+        algorithm,
+        operation,
+        size,
+        round(elapsed, 6),
+        round(memory, 3)
+    ])
+
+    print(
+        f"{algorithm:18} | {operation:12} | "
+        f"{size:6} | {elapsed:.6f} s | {memory:.3f} MB"
+    )
+
+
+print("\nCRYPTOGRAPHIC PERFORMANCE BENCHMARK")
+print("=" * 85)
+
+aes_password = getpass("Пароль для AES-тестов: ")
+rsa_password = getpass("Пароль закрытого RSA-ключа: ")
+
+rsa_message = "RSA benchmark laboratory test"
+rsa_data = rsa_message.encode("utf-8")
+
+print("\n--- RSA-OAEP ---")
+
+encrypted_message = encrypt_text(rsa_message)
+
+elapsed, memory = measure(
+    lambda: encrypt_text(rsa_message)
+)
+add_result("RSA-3072-OAEP", "Encryption", "Small", elapsed, memory)
+
+elapsed, memory = measure(
+    lambda: decrypt_text(encrypted_message, rsa_password)
+)
+add_result("RSA-3072-OAEP", "Decryption", "Small", elapsed, memory)
+
+print("\n--- RSA-PSS ---")
+
+signature = sign_data(rsa_data, rsa_password)
+
+elapsed, memory = measure(
+    lambda: sign_data(rsa_data, rsa_password)
+)
+add_result("RSA-3072-PSS", "Signing", "Small", elapsed, memory)
+
+elapsed, memory = measure(
+    lambda: verify_signature(rsa_data, signature)
+)
+add_result("RSA-3072-PSS", "Verification", "Small", elapsed, memory)
+
+print("\n--- AES AND HYBRID ---")
 
 for size_name, size in SIZES.items():
-
     source = Path("data/benchmark_input.bin")
     source.write_bytes(os.urandom(size))
 
-    for mode in MODES:
+    for mode in ("GCM", "CBC"):
+        encrypted = Path(f"outputs/bench_{mode}.aes")
+        restored = Path("outputs/bench_restored.bin")
 
-        encrypted = Path(f"outputs/benchmark_{mode}.aes")
-        restored = Path("outputs/benchmark_restored.bin")
-
-        enc_times = []
-        dec_times = []
-        memory_values = []
-
-        for _ in range(3):
-
-            tracemalloc.start()
-            start = time.perf_counter()
-
-            encrypt_file(
+        def encrypt():
+            aes_encrypt(
                 str(source),
                 str(encrypted),
-                PASSWORD,
+                aes_password,
                 mode=mode
             )
 
-            enc_times.append(time.perf_counter() - start)
-
-            _, peak = tracemalloc.get_traced_memory()
-            memory_values.append(peak / 1024 / 1024)
-            tracemalloc.stop()
-
-            start = time.perf_counter()
-
-            decrypt_file(
+        def decrypt():
+            aes_decrypt(
                 str(encrypted),
                 str(restored),
-                PASSWORD
+                aes_password
             )
 
-            dec_times.append(time.perf_counter() - start)
+        enc_time, enc_memory = measure(encrypt)
+        dec_time, dec_memory = measure(decrypt)
 
-            assert source.read_bytes() == restored.read_bytes()
+        if source.read_bytes() != restored.read_bytes():
+            raise RuntimeError(f"AES-{mode}: integrity check failed")
 
-        enc_avg = sum(enc_times) / len(enc_times)
-        dec_avg = sum(dec_times) / len(dec_times)
-        mem_avg = sum(memory_values) / len(memory_values)
-
-        results.append([
-            size_name,
-            mode,
-            round(enc_avg, 6),
-            round(dec_avg, 6),
-            round(mem_avg, 3)
-        ])
-
-        print(
-            f"{size_name:6} | AES-{mode:3} | "
-            f"Encrypt: {enc_avg:.6f} s | "
-            f"Decrypt: {dec_avg:.6f} s | "
-            f"Memory: {mem_avg:.3f} MB"
+        add_result(
+            f"AES-256-{mode}", "Encryption",
+            size_name, enc_time, enc_memory
+        )
+        add_result(
+            f"AES-256-{mode}", "Decryption",
+            size_name, dec_time, dec_memory
         )
 
-with open("outputs/benchmark_results.csv", "w", newline="") as file:
+    encrypted = Path("outputs/bench_hybrid.hyb")
+    restored = Path("outputs/bench_hybrid_restored.bin")
+
+    def hybrid_enc():
+        hybrid_encrypt(str(source), str(encrypted))
+
+    def hybrid_dec():
+        hybrid_decrypt(
+            str(encrypted),
+            str(restored),
+            rsa_password
+        )
+
+    enc_time, enc_memory = measure(hybrid_enc)
+    dec_time, dec_memory = measure(hybrid_dec)
+
+    if source.read_bytes() != restored.read_bytes():
+        raise RuntimeError("Hybrid: integrity check failed")
+
+    add_result(
+        "Hybrid AES+RSA", "Encryption",
+        size_name, enc_time, enc_memory
+    )
+    add_result(
+        "Hybrid AES+RSA", "Decryption",
+        size_name, dec_time, dec_memory
+    )
+
+
+with open(
+    "outputs/benchmark_results.csv",
+    "w",
+    newline="",
+    encoding="utf-8"
+) as file:
     writer = csv.writer(file)
     writer.writerow([
-        "File size",
-        "AES mode",
-        "Encryption time (s)",
-        "Decryption time (s)",
-        "Peak memory (MB)"
+        "Algorithm",
+        "Operation",
+        "Data size",
+        "Average time (s)",
+        "Average peak Python memory (MB)"
     ])
     writer.writerows(results)
 
-print("\nAll tests completed successfully!")
-print("Results saved to outputs/benchmark_results.csv")
+print("\n" + "=" * 85)
+print("ALL BENCHMARK TESTS COMPLETED SUCCESSFULLY")
+print("Results: outputs/benchmark_results.csv")

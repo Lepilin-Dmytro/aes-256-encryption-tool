@@ -1,7 +1,23 @@
-File size,AES mode,Encryption time (s),Decryption time (s),Peak memory (MB)
-1 KB,GCM,0.14519,0.136203,0.01
-1 KB,CBC,0.138435,0.14097,0.015
-1 MB,GCM,0.140867,0.1392,3.006
-1 MB,CBC,0.144159,0.14434,5.006
-10 MB,GCM,0.185291,0.173127,30.006
-10 MB,CBC,0.212393,0.19405,50.006
+Algorithm,Operation,Data size,Average time (s),Average peak Python memory (MB)
+RSA-3072-OAEP,Encryption,Small,0.000245,0.005
+RSA-3072-OAEP,Decryption,Small,0.205826,0.007
+RSA-3072-PSS,Signing,Small,0.182288,0.007
+RSA-3072-PSS,Verification,Small,0.000502,0.005
+AES-256-GCM,Encryption,1 KB,0.216238,0.009
+AES-256-GCM,Decryption,1 KB,0.214135,0.009
+AES-256-CBC,Encryption,1 KB,0.18945,0.015
+AES-256-CBC,Decryption,1 KB,0.221653,0.011
+Hybrid AES+RSA,Encryption,1 KB,0.002243,0.01
+Hybrid AES+RSA,Decryption,1 KB,0.192017,0.01
+AES-256-GCM,Encryption,1 MB,0.20003,3.006
+AES-256-GCM,Decryption,1 MB,0.212289,3.005
+AES-256-CBC,Encryption,1 MB,0.307761,5.006
+AES-256-CBC,Decryption,1 MB,0.317974,5.006
+Hybrid AES+RSA,Encryption,1 MB,0.008005,3.006
+Hybrid AES+RSA,Decryption,1 MB,0.36701,3.006
+AES-256-GCM,Encryption,10 MB,0.488186,30.006
+AES-256-GCM,Decryption,10 MB,0.409626,30.005
+AES-256-CBC,Encryption,10 MB,0.587411,50.006
+AES-256-CBC,Decryption,10 MB,0.393891,50.006
+Hybrid AES+RSA,Encryption,10 MB,0.034443,30.006
+Hybrid AES+RSA,Decryption,10 MB,0.203629,30.006

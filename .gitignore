@@ -1,8 +1,33 @@
+# Python
 .venv/
 __pycache__/
 *.py[cod]
+.pytest_cache/
+
+# Logs
 logs/
+*.log
+
+# Private keys and secrets
+keys/
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+
+# Temporary encrypted files
 outputs/*.aes
 outputs/*.bin
+outputs/*.hyb
+outputs/*.sig
 outputs/*.txt
+
+# Temporary test data
 data/benchmark_input.bin
+data/test_modified.txt
+
+# Old versions
+main_old.py
+benchmark_old.py
+benchmark_backup.py

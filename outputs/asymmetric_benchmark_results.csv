@@ -1,0 +1,31 @@
+Algorithm,Operation,Average time (seconds)
+RSA-2048,Key generation,0.104525
+RSA-2048,OAEP encryption,6.9e-05
+RSA-2048,OAEP decryption,0.007153
+RSA-2048,PSS signing,0.001376
+RSA-2048,PSS verification,9.7e-05
+RSA-3072,Key generation,0.264267
+RSA-3072,OAEP encryption,0.000164
+RSA-3072,OAEP decryption,0.005832
+RSA-3072,PSS signing,0.003052
+RSA-3072,PSS verification,0.00048
+RSA-4096,Key generation,0.438597
+RSA-4096,OAEP encryption,0.00031
+RSA-4096,OAEP decryption,0.00741
+RSA-4096,PSS signing,0.00681
+RSA-4096,PSS verification,0.000529
+P-256,Key generation,2.6e-05
+P-256,ECDH key agreement,0.000236
+P-256,HKDF key derivation,7.2e-05
+P-256,ECDSA signing,4.2e-05
+P-256,ECDSA verification,0.000239
+P-384,Key generation,0.00016
+P-384,ECDH key agreement,0.000746
+P-384,HKDF key derivation,0.000143
+P-384,ECDSA signing,0.000224
+P-384,ECDSA verification,0.000485
+P-521,Key generation,0.000335
+P-521,ECDH key agreement,0.000378
+P-521,HKDF key derivation,1.7e-05
+P-521,ECDSA signing,0.000677
+P-521,ECDSA verification,0.001044
